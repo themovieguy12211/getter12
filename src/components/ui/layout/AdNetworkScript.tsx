@@ -99,6 +99,7 @@ const AdNetworkScript: React.FC = () => {
         }}
       />
       */}
+      {/* Adcash popunder (disabled — uncomment to switch back)
       <Script
         id="aclib"
         src="//acscdn.com/script/aclib.js"
@@ -121,6 +122,22 @@ const AdNetworkScript: React.FC = () => {
       <Script id="aclib-pop" strategy="afterInteractive">
         {`(function(){var n=0;var t=setInterval(function(){try{if(window.__ACLIB_POP_DONE__){clearInterval(t);return;}if(window.aclib&&window.aclib.runPop){window.__ACLIB_POP_DONE__=true;clearInterval(t);window.aclib.runPop({zoneId:'11355558'});}else if(++n>20){clearInterval(t);}}catch(e){clearInterval(t);}},500);})();`}
       </Script>
+      */}
+
+      <Script
+        id="aarems-ad-tag"
+        src="https://aarems.org/1/59098f7ebbf721cd0866636230c2385b"
+        data-cfasync="false"
+        strategy="afterInteractive"
+        async
+        onLoad={() => {
+          (window as any).__AD_SCRIPTS_LOADED__ = true;
+        }}
+        onError={() => {
+          (window as any).__AD_CHECK_COMPLETE__ = true;
+          (window as any).__ADBLOCK_DETECTED__ = true;
+        }}
+      />
       <Script id="ad-loaded-marker" strategy="afterInteractive">
         {`
           setTimeout(function() {
