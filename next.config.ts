@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  // The Vyla SDK resolves its provider modules at runtime, so it must stay a real
+  // Node package rather than be bundled by webpack.
+  serverExternalPackages: ["@vyla-entertainment/sdk"],
   // Avoid root inference from lockfiles outside this repo.
   outputFileTracingRoot: process.cwd(),
   // Keep extension resolution explicit for current tooling compatibility.

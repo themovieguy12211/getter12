@@ -1604,6 +1604,19 @@ const HlsJsonPlayer: React.FC<HlsJsonPlayerProps> = ({
             preload="auto"
             className="h-full w-full bg-black object-contain"
           />
+          {activeAd.clickThroughUrl ? (
+            <a
+              href={activeAd.clickThroughUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              aria-label="Visit sponsor"
+              onClick={() => {
+                fireTrackingPixels(activeAd.clickTrackingUrls);
+                fireAdEventTracking(activeAd, "click");
+              }}
+              className="absolute inset-0 z-[5] cursor-pointer"
+            />
+          ) : null}
           <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-md border border-white/20 bg-black/60 px-2 py-1 text-xs font-semibold text-white/90 backdrop-blur-sm">
             <span>Advertisement</span>
             <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
@@ -1644,7 +1657,7 @@ const HlsJsonPlayer: React.FC<HlsJsonPlayerProps> = ({
                 fireTrackingPixels(activeAd.clickTrackingUrls);
                 fireAdEventTracking(activeAd, "click");
               }}
-              className="absolute bottom-3 right-3 rounded-md border border-sky-300/45 bg-sky-500/20 px-2.5 py-1 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/35"
+              className="absolute bottom-3 right-3 z-10 rounded-md border border-sky-300/45 bg-sky-500/20 px-2.5 py-1 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/35"
             >
               Visit Sponsor
             </a>

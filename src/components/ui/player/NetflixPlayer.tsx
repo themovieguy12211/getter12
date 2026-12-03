@@ -4,6 +4,7 @@ import { ContentType } from "@/types";
 import { cn } from "@/utils/helpers";
 import { decodePlayerStreamUrl } from "@/utils/playerUrlCodec";
 import { scrapeAndReport } from "@/client/scraper";
+import MidrollAdOverlay from "@/components/ui/player/MidrollAdOverlay";
 import Hls from "hls.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FaChevronLeft, FaPause, FaPlay, FaServer } from "react-icons/fa";
@@ -68,6 +69,8 @@ interface DownloadOption {
   source: string;
 }
 
+const MAX_PLAYER_SOURCES = 80;
+
 /** External (Wyzie) subtitle IDs start at this offset to avoid clashing with HLS track indices. */
 const EXTERNAL_SUB_ID_OFFSET = 1000;
 
@@ -90,6 +93,7 @@ export interface NetflixPlayerProps {
   startAt?: number;
   className?: string;
   onFatalError?: (message: string) => void;
+  disableVastAds?: boolean;
   openSourceMenuSignal?: number;
   /** Party sync: when version increments, execute action */
   syncSignal?: { action: "play" | "pause" | "seek"; time?: number; version: number };
@@ -141,6 +145,8 @@ const pickHlsSources = (payload: PlaylistResponse): StreamSourceOption[] => {
 
 const HIDE_CONTROLS_MS = 3500;
 const NETFLIX_RED = "#E50914";
+const MIDROLL_AT_FRACTION = 0.5;
+const MIDROLL_MIN_DURATION_SECONDS = 120;
 const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // ─── Component ─────────────────────────────────────────────────────────────────
@@ -154,6 +160,7 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
   startAt,
   className,
   onFatalError,
+  disableVastAds = false,
   openSourceMenuSignal,
   syncSignal,
   backdropUrl,
@@ -190,6 +197,13 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
   const stallLastTimeRef = useRef<number>(-1);
   const stallCheckCountRef = useRef(0);
   const stallTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const [midrollAdUrl, setMidrollAdUrl] = useState<string | null>(null);
+  const [midrollClickUrl, setMidrollClickUrl] = useState<string | null>(null);
+  const [midrollDone, setMidrollDone] = useState(false);
+  const midrollPlayedRef = useRef(false);
+  const midrollFetchingRef = useRef(false);
+  const midrollActiveRef = useRef(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -502,8 +516,9 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
           const timer = setTimeout(() => controller.abort(), timeoutMs);
           return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(timer));
         };
+        const preflightCandidates = parsed.slice(0, MAX_PLAYER_SOURCES);
         const checkedSources = (await Promise.allSettled(
-          parsed.map(async (s) => {
+          preflightCandidates.map(async (s) => {
             try {
               const isMp4 = /\/mp4-proxy|\.mp4([?#]|$)/i.test(s.file);
               if (isMp4) {
@@ -521,8 +536,8 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
           }),
         )).filter((r): r is PromiseFulfilledResult<StreamSourceOption> => r.status === 'fulfilled' && r.value !== null).map(r => r.value);
 
-        const validSources = checkedSources.length > 0 ? checkedSources : parsed;
-        console.log(`[Netflix] Pre-flight: ${validSources.length}/${parsed.length} passed`);
+        const validSources = checkedSources.length > 0 ? checkedSources : preflightCandidates;
+        console.log(`[Netflix] Pre-flight: ${validSources.length}/${preflightCandidates.length} passed`);
 
         setSources(validSources);
         triedRef.current = new Set();
@@ -644,6 +659,8 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
   currentIdxRef.current = activeSourceIndex;
 
   const autoSwitchSource = useCallback(() => {
+    // Never change sources behind a midroll; it would restart the movie at 0.
+    if (midrollActiveRef.current) return;
     const all = sourcesRef.current;
     if (all.length <= 1) return;
     triedRef.current.add(currentIdxRef.current);
@@ -665,6 +682,22 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
     loadSource(all[nextIdx].file);
   }, [loadSource]);
 
+  // MP4 sources are only pre-checked with HEAD; some pass that but still fail
+  // to decode. Without this, the player sits on a dead source forever.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const handleVideoError = () => {
+      const code = video.error?.code;
+      if (code === MediaError.MEDIA_ERR_ABORTED) return;
+      console.log("[Netflix] Video element error:", code, "— switching source");
+      autoSwitchSource();
+    };
+
+    video.addEventListener("error", handleVideoError);
+    return () => video.removeEventListener("error", handleVideoError);
+  }, [autoSwitchSource]);
 
   const setQuality = useCallback((levelId: number) => {
     const hls = hlsRef.current;
@@ -696,6 +729,7 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
   // Party sync: apply incoming play/pause/seek from host
   useEffect(() => {
     if (!syncSignal?.version) return;
+    if (midrollActiveRef.current) return;
     const video = videoRef.current;
     if (!video) return;
     if (syncSignal.action === "seek" && typeof syncSignal.time === "number") {
@@ -846,6 +880,7 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
     const onKey = (e: KeyboardEvent) => {
       const video = videoRef.current;
       if (!video) return;
+      if (midrollActiveRef.current) return;
       if ((e.target as HTMLElement).tagName === "INPUT") return;
 
       switch (e.key) {
@@ -921,6 +956,59 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
   const handleWaiting = useCallback(() => setIsLoading(true), []);
   const handleCanPlay = useCallback(() => setIsLoading(false), []);
 
+  const finishMidroll = useCallback(() => {
+    midrollActiveRef.current = false;
+    setMidrollAdUrl(null);
+    setMidrollClickUrl(null);
+    setMidrollDone(true);
+    const video = videoRef.current;
+    if (video) void video.play().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    midrollActiveRef.current = midrollAdUrl !== null;
+    if (disableVastAds && midrollAdUrl) {
+      setMidrollAdUrl(null);
+      setMidrollClickUrl(null);
+      void videoRef.current?.play().catch(() => {});
+    }
+  }, [disableVastAds, midrollAdUrl]);
+
+  const maybeStartMidroll = useCallback(() => {
+    if (disableVastAds) return;
+    if (midrollPlayedRef.current || midrollFetchingRef.current) return;
+
+    const video = videoRef.current;
+    if (!video || video.paused || video.ended || video.readyState < 2) return;
+
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration < MIDROLL_MIN_DURATION_SECONDS) return;
+    if (video.currentTime < duration * MIDROLL_AT_FRACTION) return;
+
+    midrollPlayedRef.current = true;
+    midrollFetchingRef.current = true;
+    setMidrollDone(true);
+
+    void fetch("/api/player/vast?slot=midroll", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: { enabled?: boolean; mediaUrl?: string; clickThroughUrl?: string } | null) => {
+        const mediaUrl = typeof payload?.mediaUrl === "string" ? payload.mediaUrl.trim() : "";
+        if (!payload?.enabled || !mediaUrl) return;
+        const currentVideo = videoRef.current;
+        if (!currentVideo || currentVideo.ended) return;
+        const clickThrough =
+          typeof payload?.clickThroughUrl === "string" ? payload.clickThroughUrl.trim() : "";
+        midrollActiveRef.current = true;
+        currentVideo.pause();
+        setMidrollClickUrl(clickThrough || null);
+        setMidrollAdUrl(mediaUrl);
+      })
+      .catch(() => {})
+      .finally(() => {
+        midrollFetchingRef.current = false;
+      });
+  }, [disableVastAds]);
+
   // Fetch skip-intro timestamps from TheIntroDB (TIDB) using TMDB ID directly
   useEffect(() => {
     setIntroTimestamps(null);
@@ -974,18 +1062,31 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
       const t = video.currentTime;
       setShowSkipIntro(t >= introTimestamps.start && t < introTimestamps.end);
     }
-  }, [emitEvent, introTimestamps]);
+    maybeStartMidroll();
+  }, [emitEvent, introTimestamps, maybeStartMidroll]);
 
   const handleLoadedMetadata = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
     setDuration(video.duration);
+    const resumeAt = mp4ResumeTimeRef.current > 0 ? mp4ResumeTimeRef.current : startAt;
     if (mp4ResumeTimeRef.current > 0) {
       video.currentTime = mp4ResumeTimeRef.current;
       mp4ResumeTimeRef.current = 0;
     } else if (startAt && startAt > 0 && !startAtAppliedRef.current) {
       video.currentTime = startAt;
       startAtAppliedRef.current = true;
+    }
+    // Don't drop a midroll on someone who resumes past it.
+    if (
+      typeof resumeAt === "number" &&
+      resumeAt > 0 &&
+      Number.isFinite(video.duration) &&
+      video.duration > 0 &&
+      resumeAt >= video.duration * MIDROLL_AT_FRACTION
+    ) {
+      midrollPlayedRef.current = true;
+      setMidrollDone(true);
     }
   }, [startAt]);
 
@@ -1131,6 +1232,12 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
   ];
 
   // ── Render ────────────────────────────────────────────────────────────────────
+
+  const showMidrollMarker =
+    !disableVastAds &&
+    !midrollDone &&
+    Number.isFinite(duration) &&
+    duration >= MIDROLL_MIN_DURATION_SECONDS;
 
   return (
     <div
@@ -1572,6 +1679,12 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
             <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/20 transition-all duration-150 group-hover/bar:h-[5px]">
               <div className="absolute inset-y-0 left-0 rounded-full bg-white/25" style={{ width: `${bufferedFraction * 100}%` }} />
               <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progressFraction * 100}%`, backgroundColor: NETFLIX_RED }} />
+              {showMidrollMarker ? (
+                <div
+                  className="pointer-events-none absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.9)]"
+                  style={{ left: `${MIDROLL_AT_FRACTION * 100}%` }}
+                />
+              ) : null}
             </div>
             {/* Thumb */}
             <div
@@ -1754,6 +1867,14 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
           </div>
         </div>
       </div>
+
+      {midrollAdUrl ? (
+        <MidrollAdOverlay
+          adUrl={midrollAdUrl}
+          clickUrl={midrollClickUrl}
+          onFinished={finishMidroll}
+        />
+      ) : null}
     </div>
   );
 };

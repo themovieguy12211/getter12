@@ -28,6 +28,42 @@ interface SourcePackConfig {
   verifyHeaders?: HeaderMap;
 }
 
+interface VylaSdkSourceConfig {
+  key: string;
+  label?: string;
+  timeout?: number;
+  skipProxy?: boolean;
+  cdnHeaders?: Array<{ pattern: RegExp; headers: HeaderMap }>;
+}
+
+interface VylaSdkCandidate {
+  url?: string;
+  quality?: string | number;
+  server?: string;
+  type?: string;
+  headers?: HeaderMap | string | null;
+  skipProxy?: boolean;
+}
+
+interface VylaSdkStreamResult {
+  url?: string;
+  headers?: HeaderMap | string | null;
+  allUrls?: VylaSdkCandidate[];
+}
+
+interface VylaSdkInstance {
+  getSources(onlyActive?: boolean): VylaSdkSourceConfig[];
+  getStream(
+    key: string,
+    id: string | number,
+    season?: string | null,
+    episode?: string | null,
+    clientIp?: string | null,
+  ): Promise<VylaSdkStreamResult | null>;
+}
+
+type VylaSdkConstructor = new (options?: { tmdbApiKey?: string | null }) => VylaSdkInstance;
+
 interface SourcePackModule {
   BASES?: string[];
   CDN_HEADERS?: Array<{ pattern: RegExp; headers: HeaderMap }>;
@@ -95,15 +131,24 @@ const SOURCE_PACK_SKIP_KEYS = new Set<string>([]);
 const SOURCE_PACK_DOWNLOAD_KEYS = new Set(["02movie", "moviebox"]);
 
 const SOURCE_PACK_ORDER: Record<string, number> = {
-  // New SDK sources first
-  bcine: 0,
-  cinesrc: 1,
-  cinejoy: 2,
-  movienight: 3,
-  movy: 4,
-  streamaggregator: 5,
-  vidgod: 6,
-  vuflix: 7,
+  // SDK sources that are the most consistent across the catalog.
+  cinemaos: 0,
+  vidlink: 1,
+  vidcore: 2,
+  vidfast: 3,
+  "1embed": 4,
+  movy: 5,
+  fmov: 6,
+  streamrip: 7,
+
+  // Vendored extras, kept as fallbacks.
+  bcine: 20,
+  cinesrc: 21,
+  cinejoy: 22,
+  movienight: 23,
+  streamaggregator: 24,
+  vidgod: 25,
+  vuflix: 26,
 };
 
 const SUBTITLE_BASES = [
@@ -148,8 +193,8 @@ const loadSourcePack = async (): Promise<LoadedSourcePack> => {
 
     const entries = await Promise.all(
       moduleConfigs.map(async (config) => {
-        const module = (await runtimeImport(toFileImportUrl(`sources/${config.sourceFile}.js`))) as SourcePackModule;
-        return [config.key, module] as const;
+        const sourceModule = (await runtimeImport(toFileImportUrl(`sources/${config.sourceFile}.js`))) as SourcePackModule;
+        return [config.key, sourceModule] as const;
       }),
     );
 
@@ -157,6 +202,30 @@ const loadSourcePack = async (): Promise<LoadedSourcePack> => {
   })();
 
   return loadedSourcePack;
+};
+
+let loadedVylaSdk: Promise<VylaSdkInstance | null> | null = null;
+
+const loadVylaSdk = async (): Promise<VylaSdkInstance | null> => {
+  if (loadedVylaSdk) return loadedVylaSdk;
+
+  loadedVylaSdk = (async () => {
+    const sdkModule = (await runtimeImport("@vyla-entertainment/sdk")) as {
+      default?: VylaSdkConstructor;
+      VylaSDK?: VylaSdkConstructor;
+    };
+    const Sdk = sdkModule.default ?? sdkModule.VylaSDK;
+    if (typeof Sdk !== "function") return null;
+    return new Sdk({ tmdbApiKey: process.env.TMDB_API_KEY || null });
+  })().catch((error) => {
+    console.warn(
+      "[SourcePack] Vyla SDK unavailable:",
+      error instanceof Error ? error.message : String(error),
+    );
+    return null;
+  });
+
+  return loadedVylaSdk;
 };
 
 const jitter = (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.random() * ms));
@@ -415,23 +484,78 @@ const mapSource = (
   });
 };
 
+const mapSdkCandidates = (
+  config: VylaSdkSourceConfig,
+  raw: VylaSdkStreamResult | null,
+): LocalSourcePackStream[] => {
+  if (!raw) return [];
+
+  const candidates: VylaSdkCandidate[] = Array.isArray(raw.allUrls) && raw.allUrls.length > 0
+    ? raw.allUrls
+    : raw.url
+      ? [{ url: raw.url, headers: raw.headers }]
+      : [];
+
+  const baseHeaders = normalizeHeaders(raw.headers);
+
+  return candidates.flatMap((candidate, index) => {
+    if (!candidate?.url) return [];
+
+    const candidateType = (candidate.type || "").toLowerCase();
+    if (candidateType === "dash" || /\.mpd(?:[?#]|$)/i.test(candidate.url)) return [];
+
+    const normalized = cleanUrlAndHeaders(
+      candidate.url,
+      baseHeaders,
+      normalizeHeaders(candidate.headers),
+    );
+    if (!normalized) return [];
+
+    for (const rule of config.cdnHeaders || []) {
+      if (rule.pattern.test(normalized.url)) {
+        Object.assign(normalized.headers, normalizeHeaders(rule.headers));
+        break;
+      }
+    }
+
+    const quality = candidate.quality ? String(candidate.quality) : "";
+    const labelSuffix = quality ? ` ${quality}` : candidates.length > 1 ? ` ${index + 1}` : "";
+
+    return [{
+      provider: `sourcepack-${config.key}`,
+      sourceKey: config.key,
+      label: `${config.label || config.key}${labelSuffix}`,
+      url: normalized.url,
+      headers: normalized.headers,
+      skipProxy: Boolean(config.skipProxy || candidate.skipProxy),
+      kind: candidateType === "mp4" ? "mp4" : inferKind(normalized.url),
+    }];
+  });
+};
+
 export const sourcePackProviderOrder = (provider?: string): number => {
   const normalized = (provider || "").replace(/^sourcepack-/, "").toLowerCase();
   return SOURCE_PACK_ORDER[normalized] ?? 100;
 };
 
-export const fetchLocalSourcePackStreams = async (
+const SOURCE_PACK_DEADLINE_MS = 15_000;
+
+const fetchVendoredSourcePackStreams = async (
   request: SourcePackRequest,
   clientIp: string | null = null,
 ): Promise<LocalSourcePackStream[]> => {
-  if (process.env.PLAYER_SOURCE_PACK_DISABLED === "1") return [];
-
   const { configs, modules } = await loadSourcePack();
+  const deadline = new Promise<null>((resolve) =>
+    setTimeout(() => resolve(null), SOURCE_PACK_DEADLINE_MS),
+  );
   const results = await Promise.allSettled(
     configs.map(async (config) => {
-      const module = modules[config.key];
-      const raw = await fetchSource(config, module, request, clientIp);
-      return mapSource(config, module, raw);
+      const sourceModule = modules[config.key];
+      const raw = await Promise.race([
+        fetchSource(config, sourceModule, request, clientIp),
+        deadline,
+      ]);
+      return mapSource(config, sourceModule, raw);
     }),
   );
 
@@ -443,6 +567,77 @@ export const fetchLocalSourcePackStreams = async (
     );
     return [];
   });
+
+  return streams;
+};
+
+const fetchVylaSdkStreams = async (
+  request: SourcePackRequest,
+  clientIp: string | null = null,
+): Promise<LocalSourcePackStream[]> => {
+  if (process.env.PLAYER_SDK_SOURCES_DISABLED === "1") return [];
+
+  const sdk = await loadVylaSdk();
+  if (!sdk) return [];
+
+  const configs = sdk.getSources(true);
+  const season = request.type === "tv" ? request.season || "1" : null;
+  const episode = request.type === "tv" ? request.episode || "1" : null;
+  const deadline = new Promise<null>((resolve) =>
+    setTimeout(() => resolve(null), SOURCE_PACK_DEADLINE_MS),
+  );
+
+  const results = await Promise.allSettled(
+    configs.map(async (config) => {
+      const cacheKey = `vyla:${config.key}:${request.id}:${season || ""}:${episode || ""}`;
+      return getCached(cacheKey, async () => {
+        const raw = await Promise.race([
+          sdk.getStream(config.key, request.id, season, episode, clientIp),
+          deadline,
+        ]);
+        return mapSdkCandidates(config, raw);
+      });
+    }),
+  );
+
+  return results.flatMap((result, index) => {
+    if (result.status === "fulfilled") return result.value || [];
+    console.warn(
+      `[SourcePack] SDK ${configs[index]?.key || "unknown"} failed:`,
+      result.reason instanceof Error ? result.reason.message : String(result.reason),
+    );
+    return [];
+  });
+};
+
+export const fetchLocalSourcePackStreams = async (
+  request: SourcePackRequest,
+  clientIp: string | null = null,
+): Promise<LocalSourcePackStream[]> => {
+  if (process.env.PLAYER_SOURCE_PACK_DISABLED === "1") return [];
+
+  const [vendored, sdk] = await Promise.allSettled([
+    fetchVendoredSourcePackStreams(request, clientIp),
+    fetchVylaSdkStreams(request, clientIp),
+  ]);
+
+  if (vendored.status === "rejected") {
+    console.warn(
+      "[SourcePack] Vendored pack failed:",
+      vendored.reason instanceof Error ? vendored.reason.message : String(vendored.reason),
+    );
+  }
+  if (sdk.status === "rejected") {
+    console.warn(
+      "[SourcePack] Vyla SDK failed:",
+      sdk.reason instanceof Error ? sdk.reason.message : String(sdk.reason),
+    );
+  }
+
+  const streams = [
+    ...(vendored.status === "fulfilled" ? vendored.value : []),
+    ...(sdk.status === "fulfilled" ? sdk.value : []),
+  ];
 
   return streams.sort(
     (a, b) => sourcePackProviderOrder(a.provider) - sourcePackProviderOrder(b.provider),

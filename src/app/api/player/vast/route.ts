@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 const REQUEST_TIMEOUT_MS = 9000;
 const MAX_WRAPPER_DEPTH = 3;
+const DIRECT_MEDIA_EXTENSIONS = [".mp4", ".webm", ".m3u8", ".mov", ".m4v"] as const;
 const MEDIA_TYPE_PRIORITY = [
   "video/mp4",
   "application/x-mpegurl",
@@ -65,6 +66,15 @@ const decodeXmlEntities = (value: string): string =>
 
 const sanitizeXmlValue = (value: string): string =>
   decodeXmlEntities(value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, "$1")).trim();
+
+const isDirectMediaUrl = (value: string): boolean => {
+  try {
+    const pathname = new URL(value).pathname.toLowerCase();
+    return DIRECT_MEDIA_EXTENSIONS.some((extension) => pathname.endsWith(extension));
+  } catch {
+    return false;
+  }
+};
 
 const resolveUrl = (value: string, baseUrl: string): string => {
   try {
@@ -443,6 +453,23 @@ export const GET = async (request: NextRequest) => {
     );
   }
 
+  // A plain video file is a valid creative on its own; skip the VAST fetch/parse.
+  if (isDirectMediaUrl(vastUrl)) {
+    return NextResponse.json(
+      {
+        enabled: true,
+        slot,
+        mediaUrl: vastUrl,
+        clickThroughUrl: env.PLAYER_AD_CLICK_URL,
+        impressionUrls: [],
+        errorUrls: [],
+        clickTrackingUrls: [],
+        tracking: {},
+      },
+      { headers: { "cache-control": "no-store, max-age=0" } },
+    );
+  }
+
   const resolved = await resolveVastAd(vastUrl, 0, {
     origin: originHeader,
     referer: refererHeader,
@@ -460,7 +487,7 @@ export const GET = async (request: NextRequest) => {
       enabled: true,
       slot,
       mediaUrl: resolved.mediaUrl,
-      clickThroughUrl: resolved.clickThroughUrl,
+      clickThroughUrl: resolved.clickThroughUrl || env.PLAYER_AD_CLICK_URL,
       durationSeconds: resolved.durationSeconds,
       skipOffsetSeconds: resolved.skipOffsetSeconds,
       impressionUrls: resolved.impressionUrls || [],

@@ -3,10 +3,12 @@ import { PlayersProps } from "@/types";
 export type CustomEmbed = { title: string; url: string };
 
 /**
- * Pinned order for custom embeds: "vidara" first, "dood" second, then the
+ * Pinned order for custom embeds: "dood" first, "vidara" second, then the
  * rest in their original order. Matching is case-insensitive.
+ * 321movies is prepended separately, so this puts Dood second and Vidara third
+ * in the final source list.
  */
-const PINNED_CUSTOM_EMBED_ORDER = ["vidara", "dood"];
+const PINNED_CUSTOM_EMBED_ORDER = ["dood", "vidara"];
 
 const sortCustomEmbeds = (embeds: CustomEmbed[]): CustomEmbed[] =>
   [...embeds].sort((a, b) => {
@@ -137,7 +139,9 @@ export const getMoviePlayers = (
       ads: false,
       resumable: false,
     }));
+    const defaultPlayer = players.find((player) => player.title === "321movies");
     return [
+      ...(defaultPlayer ? [defaultPlayer] : []),
       ...customPlayers,
       ...players.filter((player) => player.title !== "321movies"),
     ];
@@ -242,7 +246,9 @@ export const getTvShowPlayers = (
       ads: false,
       resumable: false,
     }));
+    const defaultPlayer = players.find((player) => player.title === "321movies");
     return [
+      ...(defaultPlayer ? [defaultPlayer] : []),
       ...customPlayers,
       ...players.filter((player) => player.title !== "321movies"),
     ];

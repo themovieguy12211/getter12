@@ -41,6 +41,8 @@ export interface ScrapeBackfillQueueItem {
 const ARCHIVE_ROOT = path.join(process.cwd(), "snapshots", "player_scrape_archive");
 const QUEUE_FILE = path.join(ARCHIVE_ROOT, "backfill-queue.json");
 const CACHE_ROOT = path.join(process.cwd(), "snapshots", "player_scrape_cache");
+// Bump when the source list changes so stale playlists are not served for 6h.
+const PLAYLIST_CACHE_VERSION = "v2";
 
 export interface CachedPlaylistSource {
   type: "hls" | "mp4";
@@ -57,7 +59,7 @@ interface CachedPlaylistEntry {
 }
 
 const getCacheFilePath = (request: ArchivedMediaRequest): string =>
-  path.join(CACHE_ROOT, `${buildScrapeRequestKey(request)}.json`);
+  path.join(CACHE_ROOT, `${buildScrapeRequestKey(request)}_${PLAYLIST_CACHE_VERSION}.json`);
 
 export const saveCachedPlaylist = async (
   request: ArchivedMediaRequest,

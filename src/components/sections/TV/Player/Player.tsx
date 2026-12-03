@@ -17,6 +17,7 @@ import { isPremiumUser } from "@/utils/billing/premium";
 import { createPartyRoom } from "@/actions/party";
 import { markEpisodeCompleted, markMediaVisited } from "@/actions/histories";
 import StreamFunLocker from "@/components/ui/player/StreamFunLocker";
+import EmbedAdGate from "@/components/ui/player/EmbedAdGate";
 const AdsWarning = dynamic(() => import("@/components/ui/overlay/AdsWarning"));
 const AdBlockBanner = dynamic(() => import("@/components/ui/notice/AdBlockBanner"));
 const HlsJsonPlayer = dynamic(() => import("@/components/ui/player/HlsJsonPlayer"));
@@ -326,69 +327,74 @@ const TvShowPlayer: React.FC<TvShowPlayerProps> = ({
                   showFloatingSourceButton={false}
                   openSourceMenuSignal={streamSourceMenuSignal}
                 />
-              ) : PLAYER.mode === "native_hls" ? (
-                <VylaPlayer
-                  key={PLAYER.source}
-                  playlistUrl={PLAYER.source}
-                  mediaId={id}
-                  mediaType="tv"
-                  season={episode.season_number}
-                  episode={episode.episode_number}
-                  startAt={startAt}
-                  onFatalError={handlePrimaryPlayerError}
-                  className="absolute inset-0 z-10 h-full w-full"
-                  openSourceMenuSignal={streamSourceMenuSignal}
-                  backdropUrl={
-                    tv.backdrop_path
-                      ? `https://image.tmdb.org/t/p/w1280${tv.backdrop_path}`
-                      : undefined
-                  }
-                  title={props.seriesName}
-                  subtitle={episode.name}
-                />
-              ) : PLAYER.mode === "netflix" ? (
-                <NetflixPlayer
-                  key={PLAYER.source}
-                  playlistUrl={PLAYER.source}
-                  mediaId={id}
-                  mediaType="tv"
-                  season={episode.season_number}
-                  episode={episode.episode_number}
-                  startAt={startAt}
-                  onFatalError={handleNetflixError}
-                  className="absolute inset-0 z-10 h-full w-full"
-                  openSourceMenuSignal={streamSourceMenuSignal}
-                  backdropUrl={
-                    tv.backdrop_path
-                      ? `https://image.tmdb.org/t/p/w1280${tv.backdrop_path}`
-                      : undefined
-                  }
-                  title={props.seriesName}
-                  subtitle={episode.name}
-                />
-              ) : PLAYER.mode === "strata" ||
-                PLAYER.mode === "strata_testing" ||
-                PLAYER.mode === "artplayer" ? (
-                <ArtPlayerWrapper
-                  key={PLAYER.source}
-                  playlistUrl={PLAYER.source}
-                  mediaId={id}
-                  mediaType="tv"
-                  season={episode.season_number}
-                  episode={episode.episode_number}
-                  startAt={startAt}
-                  onFatalError={handlePrimaryPlayerError}
-                  className="absolute inset-0 z-10 h-full w-full"
-                />
               ) : (
-                <iframe
-                  allowFullScreen
-                  key={PLAYER.title}
-                  src={PLAYER.source}
-                  className={cn("absolute inset-0 z-10 h-full w-full", {
-                    "pointer-events-none": idle && !mobile,
-                  })}
-                />
+                <EmbedAdGate disabled={isPremium}>
+                  {PLAYER.mode === "native_hls" ? (
+                    <VylaPlayer
+                      key={PLAYER.source}
+                      playlistUrl={PLAYER.source}
+                      mediaId={id}
+                      mediaType="tv"
+                      season={episode.season_number}
+                      episode={episode.episode_number}
+                      startAt={startAt}
+                      onFatalError={handlePrimaryPlayerError}
+                      className="absolute inset-0 z-10 h-full w-full"
+                      openSourceMenuSignal={streamSourceMenuSignal}
+                      backdropUrl={
+                        tv.backdrop_path
+                          ? `https://image.tmdb.org/t/p/w1280${tv.backdrop_path}`
+                          : undefined
+                      }
+                      title={props.seriesName}
+                      subtitle={episode.name}
+                    />
+                  ) : PLAYER.mode === "netflix" ? (
+                    <NetflixPlayer
+                      key={PLAYER.source}
+                      playlistUrl={PLAYER.source}
+                      mediaId={id}
+                      mediaType="tv"
+                      season={episode.season_number}
+                      episode={episode.episode_number}
+                      startAt={startAt}
+                      onFatalError={handleNetflixError}
+                      disableVastAds={isPremium}
+                      className="absolute inset-0 z-10 h-full w-full"
+                      openSourceMenuSignal={streamSourceMenuSignal}
+                      backdropUrl={
+                        tv.backdrop_path
+                          ? `https://image.tmdb.org/t/p/w1280${tv.backdrop_path}`
+                          : undefined
+                      }
+                      title={props.seriesName}
+                      subtitle={episode.name}
+                    />
+                  ) : PLAYER.mode === "strata" ||
+                    PLAYER.mode === "strata_testing" ||
+                    PLAYER.mode === "artplayer" ? (
+                    <ArtPlayerWrapper
+                      key={PLAYER.source}
+                      playlistUrl={PLAYER.source}
+                      mediaId={id}
+                      mediaType="tv"
+                      season={episode.season_number}
+                      episode={episode.episode_number}
+                      startAt={startAt}
+                      onFatalError={handlePrimaryPlayerError}
+                      className="absolute inset-0 z-10 h-full w-full"
+                    />
+                  ) : (
+                    <iframe
+                      allowFullScreen
+                      key={PLAYER.title}
+                      src={PLAYER.source}
+                      className={cn("absolute inset-0 z-10 h-full w-full", {
+                        "pointer-events-none": idle && !mobile,
+                      })}
+                    />
+                  )}
+                </EmbedAdGate>
               ))}
           </div>
           <StreamFunLocker mountRef={playerMountRef} playerKey={PLAYER.source} />

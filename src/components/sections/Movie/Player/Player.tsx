@@ -18,6 +18,7 @@ import { createPartyRoom } from "@/actions/party";
 import { markMediaVisited } from "@/actions/histories";
 import { useRouter } from "next/navigation";
 import StreamFunLocker from "@/components/ui/player/StreamFunLocker";
+import EmbedAdGate from "@/components/ui/player/EmbedAdGate";
 const AdsWarning = dynamic(() => import("@/components/ui/overlay/AdsWarning"));
 const AdBlockBanner = dynamic(() => import("@/components/ui/notice/AdBlockBanner"));
 const HlsJsonPlayer = dynamic(() => import("@/components/ui/player/HlsJsonPlayer"));
@@ -172,61 +173,66 @@ const MoviePlayer: React.FC<MoviePlayerProps> = ({
                   showFloatingSourceButton={false}
                   openSourceMenuSignal={streamSourceMenuSignal}
                 />
-              ) : PLAYER.mode === "native_hls" ? (
-                <VylaPlayer
-                  key={PLAYER.source}
-                  playlistUrl={PLAYER.source}
-                  mediaId={movie.id}
-                  mediaType="movie"
-                  startAt={startAt}
-                  onFatalError={handlePrimaryPlayerError}
-                  className="absolute inset-0 z-10 h-full w-full"
-                  openSourceMenuSignal={streamSourceMenuSignal}
-                  backdropUrl={
-                    movie.backdrop_path
-                      ? `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`
-                      : undefined
-                  }
-                  title={title}
-                />
-              ) : PLAYER.mode === "netflix" ? (
-                <NetflixPlayer
-                  key={PLAYER.source}
-                  playlistUrl={PLAYER.source}
-                  mediaId={movie.id}
-                  mediaType="movie"
-                  startAt={startAt}
-                  onFatalError={handleNetflixError}
-                  className="absolute inset-0 z-10 h-full w-full"
-                  openSourceMenuSignal={streamSourceMenuSignal}
-                  backdropUrl={
-                    movie.backdrop_path
-                      ? `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`
-                      : undefined
-                  }
-                  title={title}
-                />
-              ) : PLAYER.mode === "strata" ||
-                PLAYER.mode === "strata_testing" ||
-                PLAYER.mode === "artplayer" ? (
-                <ArtPlayerWrapper
-                  key={PLAYER.source}
-                  playlistUrl={PLAYER.source}
-                  mediaId={movie.id}
-                  mediaType="movie"
-                  startAt={startAt}
-                  onFatalError={handlePrimaryPlayerError}
-                  className="absolute inset-0 z-10 h-full w-full"
-                />
               ) : (
-                <iframe
-                  allowFullScreen
-                  key={PLAYER.title}
-                  src={PLAYER.source}
-                  className={cn("absolute inset-0 z-10 h-full w-full", {
-                    "pointer-events-none": idle && !mobile,
-                  })}
-                />
+                <EmbedAdGate disabled={isPremium}>
+                  {PLAYER.mode === "native_hls" ? (
+                    <VylaPlayer
+                      key={PLAYER.source}
+                      playlistUrl={PLAYER.source}
+                      mediaId={movie.id}
+                      mediaType="movie"
+                      startAt={startAt}
+                      onFatalError={handlePrimaryPlayerError}
+                      className="absolute inset-0 z-10 h-full w-full"
+                      openSourceMenuSignal={streamSourceMenuSignal}
+                      backdropUrl={
+                        movie.backdrop_path
+                          ? `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`
+                          : undefined
+                      }
+                      title={title}
+                    />
+                  ) : PLAYER.mode === "netflix" ? (
+                    <NetflixPlayer
+                      key={PLAYER.source}
+                      playlistUrl={PLAYER.source}
+                      mediaId={movie.id}
+                      mediaType="movie"
+                      startAt={startAt}
+                      onFatalError={handleNetflixError}
+                      disableVastAds={isPremium}
+                      className="absolute inset-0 z-10 h-full w-full"
+                      openSourceMenuSignal={streamSourceMenuSignal}
+                      backdropUrl={
+                        movie.backdrop_path
+                          ? `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`
+                          : undefined
+                      }
+                      title={title}
+                    />
+                  ) : PLAYER.mode === "strata" ||
+                    PLAYER.mode === "strata_testing" ||
+                    PLAYER.mode === "artplayer" ? (
+                    <ArtPlayerWrapper
+                      key={PLAYER.source}
+                      playlistUrl={PLAYER.source}
+                      mediaId={movie.id}
+                      mediaType="movie"
+                      startAt={startAt}
+                      onFatalError={handlePrimaryPlayerError}
+                      className="absolute inset-0 z-10 h-full w-full"
+                    />
+                  ) : (
+                    <iframe
+                      allowFullScreen
+                      key={PLAYER.title}
+                      src={PLAYER.source}
+                      className={cn("absolute inset-0 z-10 h-full w-full", {
+                        "pointer-events-none": idle && !mobile,
+                      })}
+                    />
+                  )}
+                </EmbedAdGate>
               ))}
           </div>
           <StreamFunLocker mountRef={playerMountRef} playerKey={PLAYER.source} />
