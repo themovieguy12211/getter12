@@ -1926,5 +1926,24 @@
       "primevids"
     ],
     "reason": "No playable sources found"
+  },
+  {
+    "requestKey": "tv_259909_s2_e5",
+    "request": {
+      "type": "tv",
+      "id": "259909",
+      "season": "2",
+      "episode": "5"
+    },
+    "attempts": 0,
+    "dueAt": "2026-12-04T00:11:42.713Z",
+    "createdAt": "2026-12-03T18:11:42.713Z",
+    "updatedAt": "2026-12-03T18:11:42.713Z",
+    "missingProviders": [
+      "flowcast",
+      "guru",
+      "primevids"
+    ],
+    "reason": "No playable sources found"
   }
 ]
