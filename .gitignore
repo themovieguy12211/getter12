@@ -15,3 +15,6 @@ tsconfig.tsbuildinfo
 .env
 .env.local
 .env.*.local
+
+# Runtime ad analytics logs
+snapshots/ad_analytics/

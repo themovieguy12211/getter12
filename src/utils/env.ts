@@ -19,6 +19,7 @@ export const env = createEnv({
     PLAYER_VAST_PREROLL_URL: optionalUrl,
     PLAYER_VAST_MIDROLL_URL: optionalUrl,
     PLAYER_AD_CLICK_URL: optionalUrl,
+    AD_REPORT_TOKEN: optionalNonEmptyString,
     CARD2CRYPTO_API_BASE_URL: optionalUrl,
     CARD2CRYPTO_API_KEY: optionalNonEmptyString,
     CARD2CRYPTO_WEBHOOK_SECRET: optionalNonEmptyString,

@@ -328,7 +328,17 @@ const TvShowPlayer: React.FC<TvShowPlayerProps> = ({
                   openSourceMenuSignal={streamSourceMenuSignal}
                 />
               ) : (
-                <EmbedAdGate disabled={isPremium}>
+                <EmbedAdGate
+                  disabled={isPremium}
+                  analytics={{
+                    mediaId: id,
+                    mediaType: "tv",
+                    season: episode.season_number,
+                    episode: episode.episode_number,
+                    player: PLAYER.title,
+                    title: props.seriesName,
+                  }}
+                >
                   {PLAYER.mode === "native_hls" ? (
                     <VylaPlayer
                       key={PLAYER.source}

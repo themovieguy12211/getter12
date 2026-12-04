@@ -174,7 +174,15 @@ const MoviePlayer: React.FC<MoviePlayerProps> = ({
                   openSourceMenuSignal={streamSourceMenuSignal}
                 />
               ) : (
-                <EmbedAdGate disabled={isPremium}>
+                <EmbedAdGate
+                  disabled={isPremium}
+                  analytics={{
+                    mediaId: movie.id,
+                    mediaType: "movie",
+                    player: PLAYER.title,
+                    title,
+                  }}
+                >
                   {PLAYER.mode === "native_hls" ? (
                     <VylaPlayer
                       key={PLAYER.source}

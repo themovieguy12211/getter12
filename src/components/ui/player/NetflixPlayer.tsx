@@ -1872,6 +1872,14 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
         <MidrollAdOverlay
           adUrl={midrollAdUrl}
           clickUrl={midrollClickUrl}
+          analytics={{
+            mediaId,
+            mediaType,
+            season,
+            episode,
+            player: "321movies",
+            title: title || subtitle,
+          }}
           onFinished={finishMidroll}
         />
       ) : null}

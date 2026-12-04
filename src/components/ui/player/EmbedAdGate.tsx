@@ -1,5 +1,7 @@
 "use client";
 
+import type { AdAnalyticsContext } from "@/types/adAnalytics";
+import { trackAdEvent } from "@/utils/adAnalytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const AD_REQUEST_TIMEOUT_MS = 8000;
@@ -16,19 +18,21 @@ interface VastAdPayload {
 interface EmbedAdGateProps {
   children: React.ReactNode;
   disabled?: boolean;
+  analytics?: AdAnalyticsContext;
 }
 
 /**
  * Holds an embed provider (Dood, VidLink, ...) behind the unskippable pre-roll ad.
  * The iframe is only mounted after the ad finishes.
  */
-const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false }) => {
+const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false, analytics }) => {
   const [status, setStatus] = useState<GateStatus>(disabled ? "done" : "loading");
   const [adUrl, setAdUrl] = useState<string | null>(null);
   const [clickUrl, setClickUrl] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const finishedRef = useRef(false);
+  const impressionTrackedRef = useRef(false);
 
   const finish = useCallback(() => {
     if (finishedRef.current) return;
@@ -123,8 +127,19 @@ const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false })
           playsInline
           preload="auto"
           className="h-full w-full bg-black object-contain"
-          onEnded={finish}
-          onError={finish}
+          onPlaying={() => {
+            if (impressionTrackedRef.current) return;
+            impressionTrackedRef.current = true;
+            trackAdEvent("impression", "preroll", analytics);
+          }}
+          onEnded={() => {
+            trackAdEvent("complete", "preroll", analytics);
+            finish();
+          }}
+          onError={() => {
+            trackAdEvent("error", "preroll", analytics);
+            finish();
+          }}
         />
       ) : (
         <span className="text-xs font-semibold text-white/70">Loading ad…</span>
@@ -136,6 +151,7 @@ const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false })
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Visit sponsor"
+          onClick={() => trackAdEvent("click", "preroll", analytics)}
           className="absolute inset-0 z-10 cursor-pointer"
         />
       ) : null}

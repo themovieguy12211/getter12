@@ -1,16 +1,25 @@
 "use client";
 
+import type { AdAnalyticsContext } from "@/types/adAnalytics";
+import { trackAdEvent } from "@/utils/adAnalytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface MidrollAdOverlayProps {
   adUrl: string;
   clickUrl?: string | null;
+  analytics?: AdAnalyticsContext;
   onFinished: () => void;
 }
 
-const MidrollAdOverlay: React.FC<MidrollAdOverlayProps> = ({ adUrl, clickUrl, onFinished }) => {
+const MidrollAdOverlay: React.FC<MidrollAdOverlayProps> = ({
+  adUrl,
+  clickUrl,
+  analytics,
+  onFinished,
+}) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [muted, setMuted] = useState(false);
+  const impressionTrackedRef = useRef(false);
 
   const startPlayback = useCallback(() => {
     const video = videoRef.current;
@@ -50,8 +59,19 @@ const MidrollAdOverlay: React.FC<MidrollAdOverlayProps> = ({ adUrl, clickUrl, on
         playsInline
         preload="auto"
         className="h-full w-full bg-black object-contain"
-        onEnded={onFinished}
-        onError={onFinished}
+        onPlaying={() => {
+          if (impressionTrackedRef.current) return;
+          impressionTrackedRef.current = true;
+          trackAdEvent("impression", "midroll", analytics);
+        }}
+        onEnded={() => {
+          trackAdEvent("complete", "midroll", analytics);
+          onFinished();
+        }}
+        onError={() => {
+          trackAdEvent("error", "midroll", analytics);
+          onFinished();
+        }}
       />
 
       {clickUrl ? (
@@ -60,6 +80,7 @@ const MidrollAdOverlay: React.FC<MidrollAdOverlayProps> = ({ adUrl, clickUrl, on
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Visit sponsor"
+          onClick={() => trackAdEvent("click", "midroll", analytics)}
           className="absolute inset-0 z-10 cursor-pointer"
         />
       ) : null}
