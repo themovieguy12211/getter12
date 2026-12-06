@@ -42,7 +42,7 @@ const ARCHIVE_ROOT = path.join(process.cwd(), "snapshots", "player_scrape_archiv
 const QUEUE_FILE = path.join(ARCHIVE_ROOT, "backfill-queue.json");
 const CACHE_ROOT = path.join(process.cwd(), "snapshots", "player_scrape_cache");
 // Bump when the source list changes so stale playlists are not served for 6h.
-const PLAYLIST_CACHE_VERSION = "v2";
+const PLAYLIST_CACHE_VERSION = "v3";
 
 export interface CachedPlaylistSource {
   type: "hls" | "mp4";

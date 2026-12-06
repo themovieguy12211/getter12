@@ -127,7 +127,7 @@ export interface LocalSourcePackDownload {
 
 const SOURCE_PACK_ROOT = path.join(process.cwd(), "src/server/source-pack");
 const SOURCE_PACK_CACHE_TTL_MS = 5 * 60 * 1000;
-const SOURCE_PACK_SKIP_KEYS = new Set<string>([]);
+const SOURCE_PACK_SKIP_KEYS = new Set<string>(["flaxmovies"]);
 const SOURCE_PACK_DOWNLOAD_KEYS = new Set(["02movie", "moviebox"]);
 
 const SOURCE_PACK_ORDER: Record<string, number> = {
@@ -206,7 +206,6 @@ const SOURCE_LABEL_OVERRIDES: Record<string, string> = {
   cno: "Cinder",
   driftly: "Drift",
   fli: "Fly",
-  flaxmovies: "Vortex",
   fmov: "Flick",
   fmovies4u: "Fable",
   framextv: "Frame",
@@ -685,7 +684,9 @@ const fetchVylaSdkStreams = async (
   const sdk = await loadVylaSdk();
   if (!sdk) return [];
 
-  const configs = sdk.getSources(true);
+  const configs = sdk
+    .getSources(true)
+    .filter((config) => !SOURCE_PACK_SKIP_KEYS.has(config.key));
   const season = request.type === "tv" ? request.season || "1" : null;
   const episode = request.type === "tv" ? request.episode || "1" : null;
   const deadline = new Promise<null>((resolve) =>
