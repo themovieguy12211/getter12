@@ -200,6 +200,7 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
 
   const [midrollAdUrl, setMidrollAdUrl] = useState<string | null>(null);
   const [midrollClickUrl, setMidrollClickUrl] = useState<string | null>(null);
+  const [midrollCreativeId, setMidrollCreativeId] = useState<string | null>(null);
   const [midrollDone, setMidrollDone] = useState(false);
   const midrollPlayedRef = useRef(false);
   const midrollFetchingRef = useRef(false);
@@ -960,6 +961,7 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
     midrollActiveRef.current = false;
     setMidrollAdUrl(null);
     setMidrollClickUrl(null);
+    setMidrollCreativeId(null);
     setMidrollDone(true);
     const video = videoRef.current;
     if (video) void video.play().catch(() => {});
@@ -970,6 +972,7 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
     if (disableVastAds && midrollAdUrl) {
       setMidrollAdUrl(null);
       setMidrollClickUrl(null);
+      setMidrollCreativeId(null);
       void videoRef.current?.play().catch(() => {});
     }
   }, [disableVastAds, midrollAdUrl]);
@@ -991,16 +994,19 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
 
     void fetch("/api/player/vast?slot=midroll", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((payload: { enabled?: boolean; mediaUrl?: string; clickThroughUrl?: string } | null) => {
+      .then((payload: { enabled?: boolean; mediaUrl?: string; clickThroughUrl?: string; creativeId?: string } | null) => {
         const mediaUrl = typeof payload?.mediaUrl === "string" ? payload.mediaUrl.trim() : "";
         if (!payload?.enabled || !mediaUrl) return;
         const currentVideo = videoRef.current;
         if (!currentVideo || currentVideo.ended) return;
         const clickThrough =
           typeof payload?.clickThroughUrl === "string" ? payload.clickThroughUrl.trim() : "";
+        const creative =
+          typeof payload?.creativeId === "string" ? payload.creativeId.trim() : "";
         midrollActiveRef.current = true;
         currentVideo.pause();
         setMidrollClickUrl(clickThrough || null);
+        setMidrollCreativeId(creative || null);
         setMidrollAdUrl(mediaUrl);
       })
       .catch(() => {})
@@ -1872,6 +1878,7 @@ const NetflixPlayer: React.FC<NetflixPlayerProps> = ({
         <MidrollAdOverlay
           adUrl={midrollAdUrl}
           clickUrl={midrollClickUrl}
+          creativeId={midrollCreativeId}
           analytics={{
             mediaId,
             mediaType,

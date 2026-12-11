@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 interface MidrollAdOverlayProps {
   adUrl: string;
   clickUrl?: string | null;
+  creativeId?: string | null;
   analytics?: AdAnalyticsContext;
   onFinished: () => void;
 }
@@ -14,12 +15,14 @@ interface MidrollAdOverlayProps {
 const MidrollAdOverlay: React.FC<MidrollAdOverlayProps> = ({
   adUrl,
   clickUrl,
+  creativeId,
   analytics,
   onFinished,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [muted, setMuted] = useState(false);
   const impressionTrackedRef = useRef(false);
+  const trackingContext = { ...analytics, creative: creativeId || undefined };
 
   const startPlayback = useCallback(() => {
     const video = videoRef.current;
@@ -62,14 +65,14 @@ const MidrollAdOverlay: React.FC<MidrollAdOverlayProps> = ({
         onPlaying={() => {
           if (impressionTrackedRef.current) return;
           impressionTrackedRef.current = true;
-          trackAdEvent("impression", "midroll", analytics);
+          trackAdEvent("impression", "midroll", trackingContext);
         }}
         onEnded={() => {
-          trackAdEvent("complete", "midroll", analytics);
+          trackAdEvent("complete", "midroll", trackingContext);
           onFinished();
         }}
         onError={() => {
-          trackAdEvent("error", "midroll", analytics);
+          trackAdEvent("error", "midroll", trackingContext);
           onFinished();
         }}
       />
@@ -80,7 +83,7 @@ const MidrollAdOverlay: React.FC<MidrollAdOverlayProps> = ({
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Visit sponsor"
-          onClick={() => trackAdEvent("click", "midroll", analytics)}
+          onClick={() => trackAdEvent("click", "midroll", trackingContext)}
           className="absolute inset-0 z-10 cursor-pointer"
         />
       ) : null}

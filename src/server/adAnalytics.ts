@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readFile } from "fs/promises";
 import path from "path";
 import type {
+  AdAnalyticsCreative,
   AdAnalyticsDay,
   AdAnalyticsSummary,
   AdEventCounts,
@@ -52,6 +53,7 @@ export const parseAdEvent = (input: unknown): AdEventRecord | null => {
     episode: asPositiveInt(raw.episode),
     player: asString(raw.player, 64),
     title: asString(raw.title, 160),
+    creative: asString(raw.creative, 64),
     path: asString(raw.path, 256),
     viewerId: asString(raw.viewerId, 64),
   };
@@ -106,6 +108,7 @@ export const readAdAnalytics = async (days = 7): Promise<AdAnalyticsSummary> => 
     string,
     { mediaId: string; mediaType?: string; title?: string; impressions: number; completes: number; clicks: number }
   >();
+  const creativeMap = new Map<string, AdAnalyticsCreative>();
 
   for (const date of dates) {
     const records = await readDay(date);
@@ -141,6 +144,18 @@ export const readAdAnalytics = async (days = 7): Promise<AdAnalyticsSummary> => 
         if (record.event === "complete") media.completes += 1;
         if (record.event === "click") media.clicks += 1;
         mediaMap.set(key, media);
+
+        const creativeName = record.creative?.trim() || "Default";
+        const creative = creativeMap.get(creativeName) ?? {
+          creative: creativeName,
+          impressions: 0,
+          completes: 0,
+          clicks: 0,
+        };
+        if (record.event === "impression") creative.impressions += 1;
+        if (record.event === "complete") creative.completes += 1;
+        if (record.event === "click") creative.clicks += 1;
+        creativeMap.set(creativeName, creative);
       }
     }
 
@@ -151,6 +166,9 @@ export const readAdAnalytics = async (days = 7): Promise<AdAnalyticsSummary> => 
   const topMedia = Array.from(mediaMap.values())
     .sort((a, b) => b.impressions - a.impressions || b.clicks - a.clicks)
     .slice(0, 10);
+  const byCreative = Array.from(creativeMap.values())
+    .sort((a, b) => b.impressions - a.impressions || b.clicks - a.clicks)
+    .slice(0, 20);
 
   return {
     days: safeDays,
@@ -162,6 +180,7 @@ export const readAdAnalytics = async (days = 7): Promise<AdAnalyticsSummary> => 
     midrollUniqueViewers: midrollViewers.size,
     byDay,
     topMedia,
+    byCreative,
     completionRate: totals.impression > 0 ? (totals.complete / totals.impression) * 100 : 0,
     clickRate: totals.impression > 0 ? (totals.click / totals.impression) * 100 : 0,
     generatedAt: new Date().toISOString(),

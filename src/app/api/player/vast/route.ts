@@ -67,6 +67,71 @@ const decodeXmlEntities = (value: string): string =>
 const sanitizeXmlValue = (value: string): string =>
   decodeXmlEntities(value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, "$1")).trim();
 
+interface AdCandidate {
+  id: string;
+  url: string;
+  clickUrl?: string;
+}
+
+const creativeIdFromUrl = (url: string, index: number): string => {
+  try {
+    const pathname = new URL(url).pathname;
+    if (!/\.(mp4|webm|m3u8|mov|m4v)$/i.test(pathname)) return `Ad ${index + 1}`;
+    const name = pathname.split("/").filter(Boolean).pop() || "";
+    const base = name.replace(/\.[a-z0-9]{1,5}$/i, "").trim();
+    return (base || `Ad ${index + 1}`).slice(0, 64);
+  } catch {
+    return `Ad ${index + 1}`;
+  }
+};
+
+const buildCandidates = (
+  urls: Array<string | undefined>,
+  clickUrls: Array<string | undefined>,
+): AdCandidate[] => {
+  const fallbackClick = clickUrls.find((value) => value?.trim())?.trim();
+
+  return urls.flatMap((url, index) => {
+    const trimmed = url?.trim();
+    if (!trimmed) return [];
+
+    return [{
+      id: creativeIdFromUrl(trimmed, index),
+      url: trimmed,
+      clickUrl: clickUrls[index]?.trim() || fallbackClick,
+    }];
+  });
+};
+
+let adRotationIndex = 0;
+
+const getAdCandidates = (slot: AdSlot): AdCandidate[] => {
+  const preroll = buildCandidates(
+    [env.PLAYER_VAST_PREROLL_URL, env.PLAYER_VAST_PREROLL_URL2],
+    [env.PLAYER_AD_CLICK_URL, env.PLAYER_AD_CLICK_URL2],
+  );
+  const shared = buildCandidates([env.PLAYER_VAST_URL], [env.PLAYER_AD_CLICK_URL]);
+
+  if (slot === "midroll") {
+    const midroll = buildCandidates(
+      [env.PLAYER_VAST_MIDROLL_URL, env.PLAYER_VAST_MIDROLL_URL2],
+      [env.PLAYER_AD_CLICK_URL, env.PLAYER_AD_CLICK_URL2],
+    );
+    return midroll.length ? midroll : preroll.length ? preroll : shared;
+  }
+
+  return preroll.length ? preroll : shared;
+};
+
+const pickAdCandidate = (slot: AdSlot): AdCandidate | null => {
+  const pool = getAdCandidates(slot);
+  if (!pool.length) return null;
+
+  const selected = pool[adRotationIndex % pool.length];
+  adRotationIndex = (adRotationIndex + 1) % 1_000_000;
+  return selected;
+};
+
 const isDirectMediaUrl = (value: string): boolean => {
   try {
     const pathname = new URL(value).pathname.toLowerCase();
@@ -424,22 +489,13 @@ const resolveVastAd = async (
   return null;
 };
 
-const getVastUrlForSlot = (slot: AdSlot): string | undefined => {
-  const shared = env.PLAYER_VAST_URL;
-
-  if (slot === "midroll") {
-    return env.PLAYER_VAST_MIDROLL_URL || shared || env.PLAYER_VAST_PREROLL_URL;
-  }
-
-  return env.PLAYER_VAST_PREROLL_URL || shared || env.PLAYER_VAST_MIDROLL_URL;
-};
-
 export const dynamic = "force-dynamic";
 
 export const GET = async (request: NextRequest) => {
   const rawSlot = request.nextUrl.searchParams.get("slot");
   const slot: AdSlot = rawSlot === "midroll" ? "midroll" : "preroll";
-  const vastUrl = getVastUrlForSlot(slot);
+  const candidate = pickAdCandidate(slot);
+  const vastUrl = candidate?.url;
   const originHeader = request.headers.get("origin") || request.nextUrl.origin;
   const refererHeader = request.headers.get("referer") || `${originHeader.replace(/\/+$/, "")}/`;
   const userAgentHeader =
@@ -460,7 +516,8 @@ export const GET = async (request: NextRequest) => {
         enabled: true,
         slot,
         mediaUrl: vastUrl,
-        clickThroughUrl: env.PLAYER_AD_CLICK_URL,
+        clickThroughUrl: candidate?.clickUrl || env.PLAYER_AD_CLICK_URL,
+        creativeId: candidate?.id,
         impressionUrls: [],
         errorUrls: [],
         clickTrackingUrls: [],
@@ -487,7 +544,8 @@ export const GET = async (request: NextRequest) => {
       enabled: true,
       slot,
       mediaUrl: resolved.mediaUrl,
-      clickThroughUrl: resolved.clickThroughUrl || env.PLAYER_AD_CLICK_URL,
+      clickThroughUrl: resolved.clickThroughUrl || candidate?.clickUrl || env.PLAYER_AD_CLICK_URL,
+      creativeId: candidate?.id,
       durationSeconds: resolved.durationSeconds,
       skipOffsetSeconds: resolved.skipOffsetSeconds,
       impressionUrls: resolved.impressionUrls || [],

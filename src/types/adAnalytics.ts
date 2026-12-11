@@ -9,6 +9,7 @@ export interface AdAnalyticsContext {
   episode?: number;
   player?: string;
   title?: string;
+  creative?: string;
 }
 
 export interface AdEventRecord extends AdAnalyticsContext {
@@ -42,6 +43,13 @@ export interface AdAnalyticsMedia {
   clicks: number;
 }
 
+export interface AdAnalyticsCreative {
+  creative: string;
+  impressions: number;
+  completes: number;
+  clicks: number;
+}
+
 export interface AdAnalyticsSummary {
   days: number;
   totals: AdEventCounts;
@@ -52,6 +60,7 @@ export interface AdAnalyticsSummary {
   midrollUniqueViewers: number;
   byDay: AdAnalyticsDay[];
   topMedia: AdAnalyticsMedia[];
+  byCreative: AdAnalyticsCreative[];
   completionRate: number;
   clickRate: number;
   generatedAt: string;

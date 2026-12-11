@@ -39,6 +39,7 @@ export const trackAdEvent = (
     episode: context.episode,
     player: context.player,
     title: context.title,
+    creative: context.creative,
     path: window.location.pathname,
     viewerId: getViewerId(),
   };
@@ -53,6 +54,7 @@ export const trackAdEvent = (
       season: payload.season,
       episode: payload.episode,
       player: payload.player,
+      ad_creative: payload.creative,
     });
   }
 

@@ -2,6 +2,7 @@ import type { AdAnalyticsSummary } from "@/types/adAnalytics";
 
 const number = new Intl.NumberFormat("en-US");
 const percent = (value: number) => `${value.toFixed(1)}%`;
+const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
 
 const escapeHtml = (value: unknown): string =>
   String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -57,6 +58,24 @@ export const renderAdReportHtml = (
       </tr>`,
     )
     .join("");
+
+  const creativeRows = summary.byCreative.length
+    ? summary.byCreative
+        .map((creative) => {
+          const completion =
+            creative.impressions > 0 ? (creative.completes / creative.impressions) * 100 : 0;
+          const ctr = creative.impressions > 0 ? (creative.clicks / creative.impressions) * 100 : 0;
+          return `<tr>
+            <td>${escapeHtml(creative.creative)}</td>
+            <td>${number.format(creative.impressions)}</td>
+            <td>${number.format(creative.completes)}</td>
+            <td>${number.format(creative.clicks)}</td>
+            <td>${percent(completion)}</td>
+            <td>${percent(ctr)}</td>
+          </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="6" class="muted">No creative data yet.</td></tr>`;
 
   const mediaRows = summary.topMedia.length
     ? summary.topMedia
@@ -148,6 +167,16 @@ export const renderAdReportHtml = (
       </section>
 
       <section class="wide">
+        <h2>By creative</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Creative</th><th>Impressions</th><th>Completed</th><th>Clicks</th><th>Completion</th><th>CTR</th></tr></thead>
+            <tbody>${creativeRows}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="wide">
         <h2>Daily breakdown</h2>
         <div class="table-wrap">
           <table>
@@ -200,6 +229,12 @@ export const renderAdReportCsv = (summary: AdAnalyticsSummary): string => {
     ...summary.byDay.map(
       (day) =>
         `${day.date},${day.impression},${day.uniqueViewers},${day.complete},${day.click},${day.error}`,
+    ),
+    "",
+    "creative,impressions,completed,clicks",
+    ...summary.byCreative.map(
+      (creative) =>
+        `${csvCell(creative.creative)},${creative.impressions},${creative.completes},${creative.clicks}`,
     ),
   ];
 

@@ -13,6 +13,7 @@ interface VastAdPayload {
   enabled?: boolean;
   mediaUrl?: string;
   clickThroughUrl?: string;
+  creativeId?: string;
 }
 
 interface EmbedAdGateProps {
@@ -29,10 +30,12 @@ const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false, a
   const [status, setStatus] = useState<GateStatus>(disabled ? "done" : "loading");
   const [adUrl, setAdUrl] = useState<string | null>(null);
   const [clickUrl, setClickUrl] = useState<string | null>(null);
+  const [creativeId, setCreativeId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const finishedRef = useRef(false);
   const impressionTrackedRef = useRef(false);
+  const trackingContext = { ...analytics, creative: creativeId || undefined };
 
   const finish = useCallback(() => {
     if (finishedRef.current) return;
@@ -62,8 +65,11 @@ const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false, a
         }
         const clickThrough =
           typeof payload?.clickThroughUrl === "string" ? payload.clickThroughUrl.trim() : "";
+        const creative =
+          typeof payload?.creativeId === "string" ? payload.creativeId.trim() : "";
         setAdUrl(mediaUrl);
         setClickUrl(clickThrough || null);
+        setCreativeId(creative || null);
         setStatus("playing");
       })
       .catch(() => {
@@ -130,14 +136,14 @@ const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false, a
           onPlaying={() => {
             if (impressionTrackedRef.current) return;
             impressionTrackedRef.current = true;
-            trackAdEvent("impression", "preroll", analytics);
+            trackAdEvent("impression", "preroll", trackingContext);
           }}
           onEnded={() => {
-            trackAdEvent("complete", "preroll", analytics);
+            trackAdEvent("complete", "preroll", trackingContext);
             finish();
           }}
           onError={() => {
-            trackAdEvent("error", "preroll", analytics);
+            trackAdEvent("error", "preroll", trackingContext);
             finish();
           }}
         />
@@ -151,7 +157,7 @@ const EmbedAdGate: React.FC<EmbedAdGateProps> = ({ children, disabled = false, a
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Visit sponsor"
-          onClick={() => trackAdEvent("click", "preroll", analytics)}
+          onClick={() => trackAdEvent("click", "preroll", trackingContext)}
           className="absolute inset-0 z-10 cursor-pointer"
         />
       ) : null}
