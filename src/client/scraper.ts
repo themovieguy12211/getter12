@@ -1,5 +1,7 @@
 'use strict';
 
+import { isBlockedStreamUrl } from '@/utils/blockedStreams';
+
 /**
  * Client-side source scrapers.
  * These run in the USER'S BROWSER — not the server.
@@ -117,7 +119,7 @@ async function scrapeVidsrc(id: string, season: string | null, episode: string |
         const html2 = await res2.text();
 
         // Try to find /prorcp/ path, or convert /rcp/ → /prorcp/
-        let prorcpMatch = html2.match(/src:\s*['"]([^'"]*\/prorcp\/[^'"]+)['"]/i);
+        const prorcpMatch = html2.match(/src:\s*['"]([^'"]*\/prorcp\/[^'"]+)['"]/i);
         let playerUrl;
 
         if (prorcpMatch?.[1]) {
@@ -216,6 +218,7 @@ export async function scrapeAndReport(
     const results: ClientSourceResult[] = [];
 
     for await (const result of runClientScrapers(id, season, episode)) {
+        if (!result?.url || isBlockedStreamUrl(result.url)) continue;
         results.push(result);
     }
 

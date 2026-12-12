@@ -5,6 +5,7 @@ import {
   fetchLocalSourcePackStreams,
   sourcePackProviderOrder,
 } from "@/server/sourcePack";
+import { isBlockedStreamUrl } from "@/utils/blockedStreams";
 import { encodePlayerStreamUrl } from "@/utils/playerUrlCodec";
 import {
   archiveScrapeResponse,
@@ -1001,9 +1002,31 @@ const fetchStreamVaultSources = async (
 };
 
 
+const getSourceTargetUrl = (file: string): string => {
+  try {
+    const parsed = new URL(file);
+    if (
+      parsed.pathname.includes("/m3u8-proxy") ||
+      parsed.pathname.includes("/mp4-proxy") ||
+      parsed.pathname.includes("/ts-proxy") ||
+      parsed.pathname.includes("/api-proxy")
+    ) {
+      return parsed.searchParams.get("url") || file;
+    }
+    return file;
+  } catch {
+    return file;
+  }
+};
+
 const dedupeSources = (sources: PlaylistSource[]): PlaylistSource[] => {
   const seen = new Set<string>();
-  return sources.filter(s => !seen.has(s.file) && seen.add(s.file));
+  return sources.filter((source) => {
+    if (isBlockedStreamUrl(getSourceTargetUrl(source.file))) return false;
+    if (seen.has(source.file)) return false;
+    seen.add(source.file);
+    return true;
+  });
 };
 
 const normalizePlaylistSourceType = (source: PlaylistSource): PlaylistSource => {

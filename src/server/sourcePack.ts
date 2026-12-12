@@ -1,5 +1,6 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { isBlockedStreamUrl } from "@/utils/blockedStreams";
 
 type SourcePackMediaType = "movie" | "tv";
 type HeaderMap = Record<string, string>;
@@ -127,7 +128,13 @@ export interface LocalSourcePackDownload {
 
 const SOURCE_PACK_ROOT = path.join(process.cwd(), "src/server/source-pack");
 const SOURCE_PACK_CACHE_TTL_MS = 5 * 60 * 1000;
-const SOURCE_PACK_SKIP_KEYS = new Set<string>(["flaxmovies"]);
+const SOURCE_PACK_SKIP_KEYS = new Set<string>([
+  "flaxmovies",
+  "frame",
+  "framextv",
+  "vidbolt",
+]);
+
 const SOURCE_PACK_DOWNLOAD_KEYS = new Set(["02movie", "moviebox"]);
 
 const SOURCE_PACK_ORDER: Record<string, number> = {
@@ -165,16 +172,19 @@ const SOURCE_LABEL_OVERRIDES: Record<string, string> = {
   "1embed": "Zenith",
   mapple: "Titan",
   opstream: "Prism",
-  vidbolt: "Bolt",
   vidrift: "Rift",
   vidup: "Pinnacle",
   rivestream: "Cascade",
-  frame: "Horizon",
   peestream: "Surge",
   pstream: "Flux",
   nova: "Pulsar",
   vidvault: "Stronghold",
   lmscript: "Codex",
+  lime: "Lyra",
+  streamlyfun: "Solstice",
+  stardusty: "Stardust",
+  cyneva: "Cygnet",
+  play4u: "Pavilion",
   bcine: "Borealis",
   cinesrc: "Cobalt",
   cinejoy: "Ember",
@@ -208,7 +218,6 @@ const SOURCE_LABEL_OVERRIDES: Record<string, string> = {
   fli: "Fly",
   fmov: "Flick",
   fmovies4u: "Fable",
-  framextv: "Frame",
   fsonline: "Thunder",
   fusionmovies: "Fusion",
   greyboxtv: "Monolith",
@@ -567,7 +576,7 @@ const mapSource = (
     if (!candidate.url) return [];
 
     const normalized = cleanUrlAndHeaders(candidate.url, baseHeaders, normalizeHeaders(candidate.headers));
-    if (!normalized) return [];
+    if (!normalized || isBlockedStreamUrl(normalized.url)) return [];
 
     applyCdnHeaders(config, module, normalized.url, normalized.headers);
 
@@ -612,7 +621,7 @@ const mapSdkCandidates = (
       baseHeaders,
       normalizeHeaders(candidate.headers),
     );
-    if (!normalized) return [];
+    if (!normalized || isBlockedStreamUrl(normalized.url)) return [];
 
     for (const rule of config.cdnHeaders || []) {
       if (rule.pattern.test(normalized.url)) {
